@@ -1,99 +1,99 @@
+# Revue
 
-# Revue (Web) — Next.js + Supabase
+A production-ready MVP monorepo for a vertical, Instagram-like video scroller with folders/collections.
 
-A minimal Instagram/TikTok‑style **vertical video scroller** with:
-- Email/password **Login/Signup** (Supabase Auth)
-- **Upload** videos to Supabase Storage
-- **Folders** (collections) to group videos
-- **Filter** feed by a single folder or view **All**
-- Arrow **↑/↓** to navigate, **Space** to play/pause
-- Clean Next.js 14 + TypeScript client components
+## Monorepo Structure
 
-> Roadmap: RN/Android app can reuse Supabase schema and most client logic via `@supabase/supabase-js`.
+```
+/apps
+  /backend    # FastAPI, SQLAlchemy, Alembic
+  /frontend   # Expo React Native + Web (react-native-web)
+/packages     # shared types (future)
+```
 
----
+## Prerequisites
+- Node.js 18+
+- Python 3.11+
+- Docker
 
-## 1) Stack
+## Quick Start
 
-- **Frontend**: Next.js (App Router) + TypeScript
-- **Backend**: Supabase (Auth, Postgres, RLS, Storage)
-- **DB**: Tables `videos`, `folders`
-- **Hosting**: Vercel (frontend) + Supabase (backend) — or both on your infra
+1) Start MinIO (S3-compatible storage):
 
-## 2) Quick Start
-
-### Create Supabase project
-1. Go to Supabase, create a new project.
-2. In **Storage**, create a bucket named **`videos`** (public).
-3. Open **SQL Editor**, paste and run [`supabase.sql`](./supabase.sql) to create tables + RLS.
-4. In **Authentication → Providers**, enable Email with password.
-
-### Configure the webapp
 ```bash
-git clone <your-repo> insta-scroll-starter
-cd insta-scroll-starter
-cp .env.example .env.local
-# fill NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY
+docker compose up -d
+```
+
+Open the MinIO Console at `http://localhost:9001` (user `minioadmin`, password `minioadmin`). Create a bucket named `videos`. For dev convenience, make it public (anonymous read) so `public_url` works directly. In production, prefer private + signed GET.
+
+2) Backend: FastAPI
+
+```bash
+cd apps/backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+The API runs at `http://localhost:8000` with docs at `http://localhost:8000/docs` and OpenAPI at `http://localhost:8000/openapi.json`.
+
+3) Frontend: Expo (Web)
+
+```bash
+cd apps/frontend
 npm i
-npm run dev
+npx expo start --web
 ```
 
-Open http://localhost:3000
+Expo will open on `http://localhost:19006` by default.
 
-- **/auth** → signup / login
-- **/upload** → upload a video + pick/create a folder
-- **/** → scroll feed, filter by folder (All or specific)
+## Environment
 
-## 3) Notes & Decisions
+Backend `.env` (see `apps/backend/.env.example`):
 
-- **Public feed**: anyone can view videos (RLS `select true`). Toggle to private by changing the policy.
-- **Infinite loop**: feed wraps around; **Down** = next, **Up** = previous.
-- **Files**: we store `storage_path` + `public_url`. If you switch to private buckets, create a signed URL per request instead.
-- **Folders**: videos can have `folder_id = null` (appear in **All** view).
-
-## 4) Android / React Native Plan
-
-- Keep Supabase schema as‑is.
-- Use `@supabase/supabase-js` in React Native (Expo recommended).
-- Implement the same routes:
-  - Auth screen
-  - Upload (pick from device & upload to `videos` bucket)
-  - Feed with vertical pager (e.g., `react-native-pager-view` or flatlist with `pagingEnabled`)
-  - Folder picker
-
-## 5) Common Customizations
-
-- **Likes/Comments**: add `likes` table, `comments` table with RLS and client components.
-- **Per‑user privacy**: make `videos` `select` policy `(auth.uid() = user_id)` and add a public discovery toggle.
-- **FFmpeg thumbnails**: store poster images; show as placeholder before the video buffers.
-- **Moderation**: add serverless functions (Edge) to scan video MIME/size & queue moderation.
-
-## 6) Project Scripts
-
-- `npm run dev` – local dev
-- `npm run build && npm start` – production
-
-## 7) Deploy
-
-- **Vercel** → Import repo; add `.env` with Supabase URL/Anon Key.
-- **Supabase** → Production project with the same schema; copy Storage.
-- Set **CORS** (Storage) to allow your Vercel origin.
-
-## 8) Schema Overview
-
-```sql
--- videos
-id uuid pk, user_id uuid, folder_id uuid?, title text, storage_path text, public_url text, created_at timestamptz
--- folders
-id uuid pk, user_id uuid, name text, created_at timestamptz
+```
+DATABASE_URL=sqlite:///./app.db
+JWT_SECRET=dev-secret-change
+JWT_ALG=HS256
+JWT_EXPIRE_MINUTES=60
+S3_ENDPOINT=http://localhost:9000
+S3_ACCESS_KEY=minioadmin
+S3_SECRET_KEY=minioadmin
+S3_REGION=us-east-1
+S3_BUCKET=videos
+S3_PUBLIC_BASE=http://localhost:9000/videos
+CORS_ORIGINS=http://localhost:8081,http://localhost:19006,http://localhost:3000
 ```
 
-## 9) Troubleshooting
+Frontend `.env` (optional):
 
-- **I get 401 on upload**: Ensure you are logged in and RLS insert policy exists. Bucket must be public (or use signed URLs).
-- **Cannot see videos**: Storage object is uploaded? `public_url` set? If private bucket, use `createSignedUrl` on read.
-- **RLS not applying owner ID**: Make sure triggers that set `auth.uid()` to `user_id` exist (see SQL).
+```
+EXPO_PUBLIC_API_BASE=http://localhost:8000
+```
 
----
+## Makefile
 
-MIT © You
+Common tasks from repo root:
+
+```bash
+make dev-backend
+make dev-frontend
+make migrate
+make seed
+```
+
+## HTTP Examples
+
+See `apps/backend/examples.http` for signup, login, presign-upload, confirm, list videos, and folders CRUD.
+
+## Acceptance Criteria
+- Sign up, log in, create a folder
+- Upload a video via presigned URL (direct to S3), confirm it
+- See it in the feed; filter by folder or All
+- Feed loops/continues with vertical paging and auto-play
+- Clean, typed, documented code
+
+## Notes
+- This is an MVP; tighten security and validations for production (e.g., MIME types, size limits, signed GET for private buckets, rate limiting).

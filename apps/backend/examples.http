@@ -1,0 +1,60 @@
+### Revue API Examples
+
+@host = http://localhost:8000
+@json = Content-Type: application/json
+
+### Signup
+POST {{host}}/auth/signup
+{{json}}
+
+{
+  "email": "user1@example.com",
+  "password": "password123"
+}
+
+### Login
+POST {{host}}/auth/login
+{{json}}
+
+{
+  "email": "user1@example.com",
+  "password": "password123"
+}
+
+### List Folders
+GET {{host}}/folders
+Authorization: Bearer {{access_token}}
+
+### Create Folder
+POST {{host}}/folders
+{{json}}
+Authorization: Bearer {{access_token}}
+
+{
+  "name": "My Clips"
+}
+
+### Presign Upload
+POST {{host}}/videos/presign-upload
+{{json}}
+Authorization: Bearer {{access_token}}
+
+{
+  "filename": "clip.mp4",
+  "mime_type": "video/mp4"
+}
+
+### Confirm Upload
+POST {{host}}/videos/confirm
+{{json}}
+Authorization: Bearer {{access_token}}
+
+{
+  "title": "My first clip",
+  "s3_key": "uploads/abc.mp4",
+  "folder_id": null
+}
+
+### List Videos
+GET {{host}}/videos?limit=20
+Authorization: Bearer {{access_token}}
